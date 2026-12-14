@@ -166,6 +166,44 @@ def test_cli_workspace_list_empty_shows_default_marked(tmp_path):
     assert result.stdout == f"* default ({default_store})\n"
 
 
+def test_cli_workspace_current_without_config(tmp_path):
+    result = _run_ws(tmp_path, "workspace", "current")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "No workspace configured.\n"
+    assert not _config(tmp_path).exists()
+
+    result = _run_ws(tmp_path, "workspace", "current", "--json")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == '{"name": null, "store": null}\n'
+
+
+def test_cli_workspace_current_reports_named_and_default_entries(tmp_path):
+    store = tmp_path / "proj" / "memory.jsonl"
+    assert _run_ws(tmp_path, "workspace", "add", "proj", "--store", str(store)).returncode == 0
+    assert _run_ws(tmp_path, "workspace", "use", "proj").returncode == 0
+    result = _run_ws(tmp_path, "workspace", "current")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"proj ({store})\n"
+    result = _run_ws(tmp_path, "workspace", "current", "--json")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"name": "proj", "store": str(store)}
+    assert len(result.stdout.splitlines()) == 1
+
+    default_store = tmp_path / "default.jsonl"
+    added = _run_ws(tmp_path, "workspace", "add", "default", "--store", str(default_store))
+    assert added.returncode == 0
+    assert _run_ws(tmp_path, "workspace", "use", "default").returncode == 0
+    result = _run_ws(tmp_path, "workspace", "current")
+    assert result.stdout == f"default ({default_store})\n"
+
+
+def test_cli_workspace_current_rejects_invalid_config(tmp_path):
+    _config(tmp_path).write_text("not json", encoding="utf-8")
+    result = _run_ws(tmp_path, "workspace", "current")
+    assert result.returncode == 2
+    assert "workspace config" in result.stderr
+
+
 def test_cli_workspace_requires_subcommand(tmp_path):
     result = _run_ws(tmp_path, "workspace")
     assert result.returncode == 2
